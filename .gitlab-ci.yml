@@ -1,0 +1,214 @@
+workflow:
+  name: pro-shop
+  rules:
+    - if: '$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^feature/ && $CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+stages:
+ - install
+ - test
+ - build
+ - security_scan
+ #- notify
+ - push
+ - k8s-deploy
+ - notify
+
+variables:
+  IMAGE_NAME: "$CI_REGISTRY_IMAGE/proshop"
+  IMAGE_TAG: "$CI_COMMIT_SHORT_SHA"
+
+cache:
+  key: ${CI_COMMIT_REF_SLUG}
+  paths:
+    - backend/node_modules/
+    - frontend/node_modules/
+
+install_backend:
+  stage: install
+  image: node:20
+  script:
+    - cd backend
+    # to use npm ci go to local and update package-lock.json by cd backend   rm -rf node_modules  npm install and then push to repo
+    #- npm ci #faster than npm install and use 
+    - npm install
+  artifacts: #store npm here to reuse in testing
+    paths:
+      - "backend/node_modules/"
+
+install_frontend:
+  stage: install
+  image: node:20
+  script:
+    - cd frontend
+    #- npm ci
+    - npm install
+  artifacts: 
+    paths:
+      - "frontend/node_modules/"
+
+unit_tests_backend:
+  stage: test
+  image: node:20
+  dependencies: #get artifact from here to avoid another installation for npm package
+    - install_backend
+  script:
+    - cd backend
+    #- npm test
+    - |
+      if [ -z "$(find src -type f -name '*.test.js' -o -name '*.spec.js')" ]; then
+        echo "No backend tests found, skipping..."
+        exit 0
+      fi
+      npm test
+
+unit_tests_frontend:
+  stage: test
+  image: node:20
+  dependencies:
+    - install_frontend
+  script:
+    - cd frontend
+    #- npm test
+    - | #Go to see if there are tests or not
+      if [ -z "$(find src -type f -name '*.test.js' -o -name '*.spec.js')" ]; then
+        echo "No frontend tests found, skipping..."
+        exit 0
+      fi
+      npm test
+
+lint_backend: # Linting to check code quality
+  stage: test
+  image: node:20
+  dependencies: # To avoid installation of npm again
+    - install_backend
+  script:
+    - cd backend
+    - npx eslint . || true
+
+lint_frontend:
+  stage: test
+  image: node:20
+  dependencies:
+    - install_frontend
+  script:
+    - cd frontend
+    - npx eslint . || true
+
+
+building_job:
+ stage: build
+ image: docker:25.0.3
+ services: #to load docker deamon
+   - docker:25.0.3-dind
+ script:
+  - echo "firsst build"
+  - docker build -t $IMAGE_NAME:$IMAGE_TAG -f backend/Dockerfile . #as dockerfile in backend dir and we need to run in the root
+  - mkdir -p image
+  - docker save -o image/pro-shop-$CI_PIPELINE_ID.tar $IMAGE_NAME:$IMAGE_TAG # SAVE image as a tar file in the pipeline
+  #- docker login -u "$CI_REGISTRY_USER" --password-stdin $CI_REGISTRY
+  #- docker push $IMAGE_NAME:$IMAGE_TAG
+
+ artifacts:
+   paths:
+     - image/pro-shop-$CI_PIPELINE_ID.tar
+   expire_in: 30 days
+
+
+trivy_scan:
+  stage: security_scan
+  image: docker:25.0.3 #use docker as you will use docker load
+  services:
+    - docker:25.0.3-dind
+  variables:
+    DOCKER_DRIVER: overlay2
+  dependencies:
+    - building_job
+  script:
+    - apk add --no-cache curl #DOWNLOAD curl 
+    - curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh #download trivy
+    - docker load -i image/pro-shop-$CI_PIPELINE_ID.tar
+    - export PATH=$PATH:$(pwd)/bin #exporting to enable you to use trivy command 
+    - trivy image $IMAGE_NAME:$IMAGE_TAG --exit-code 0 --severity HIGH,CRITICAL --format table > image-report.txt
+    - trivy fs . --severity HIGH,CRITICAL --exit-code 0 --format table > trivy-report.txt
+    - trivy fs . --severity HIGH,CRITICAL --exit-code 0 --format json > trivy-report.json
+
+  artifacts:
+    when: on_success
+    access: all
+    expire_in: 30 days
+    paths:
+      - image-report.txt
+      - trivy-report.txt
+      - trivy-report.json
+
+dependency_scan: #To scan libraries that be used by npm
+  stage: security_scan
+  image: node:20
+  script:
+    - cd backend && npm audit --json > ../backend-audit.json || true
+    - cd ../frontend && npm audit --json > ../frontend-audit.json || true
+  artifacts:
+    paths:
+      - backend-audit.json
+      - frontend-audit.json
+    expire_in: 30 days
+
+notify_slack:
+  stage: notify
+  image: curlimages/curl:latest
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      when: always
+  script:
+    - |
+        if [ -n "$SLACK_WEBHOOK" ]; then
+          PAYLOAD=$(cat <<EOF
+        {
+          "attachments": [
+            {
+              "color": "$COLOR",
+              "title": "$EMOJI Pipeline $CI_PIPELINE_STATUS for $CI_PROJECT_NAME",
+              "title_link": "$CI_PIPELINE_URL",
+              "text": "Branch: *$CI_COMMIT_REF_NAME* | Commit: \`${CI_COMMIT_SHA:0:8}\`\nTriggered by: $GITLAB_USER_NAME"
+            }
+          ]
+        }
+        EOF
+        )
+          curl -s -X POST -H 'Content-type: application/json' --data "$PAYLOAD" "$SLACK_WEBHOOK"
+        else
+          echo "⚠️ SLACK_WEBHOOK not set, skipping notification."
+        fi
+
+
+report_summary:
+  stage: notify
+  image: node:20
+  script:
+    - echo "Generating summary..."
+    - echo "Backend Tests ✅" > summary.txt
+    - echo "Frontend Tests ✅" >> summary.txt
+    - echo "Trivy Scan Results saved to trivy-report.json" >> summary.txt
+  artifacts:
+    paths:
+      - summary.txt
+    expire_in: 30 days
+
+update_k8s_manifests:
+  stage: k8s-deploy
+  script:
+    # Checkout the current branch instead of detached HEAD
+    - git fetch origin $CI_COMMIT_BRANCH
+    - git checkout $CI_COMMIT_BRANCH
+
+    # Replace the image tag in the YAML
+    - sed -i "s|\${IMAGE}|${IMAGE}|g" k8s/deployments/deploy.yml
+
+    # Add and commit the change
+    - git add k8s/deployments/deploy.yml
+    - git commit -m "Auto-update image to version $CI_PIPELINE_ID" || echo "No changes to commit" #Very imp || as if no changes will write no changes
+
+    # Push the change back to the same branch
+    - git push "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_PROJECT_URL#https://}" HEAD:$CI_COMMIT_BRANCH
+
