@@ -1,0 +1,21 @@
+# Deploy ProShop stack
+ansible-playbook ansible/deploy.yml -e action=deploy --ask-become-pass
+or
+ansible-playbook ansible/deploy.yml --ask-become-pass
+
+
+# Cleanup ProShop stack
+ansible-playbook ansible/deploy.yml -e action=cleanup --ask-become-pass
+
+---
+# Deploy using shell script
+
+chmod +x manage_proshop.sh
+
+# Deploy ProShop stack
+./manage_proshop.sh deploy
+or
+./manage_proshop.sh
+
+# Cleanup ProShop stack
+./manage_proshop.sh cleanup
