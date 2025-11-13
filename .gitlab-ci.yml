@@ -11,7 +11,7 @@ stages:
  - security_scan
  - push
  - k8s-deploy
-#  - notify
+ - notify
 
 variables:
   IMAGE_NAME: "$CI_REGISTRY_IMAGE/proshop"
