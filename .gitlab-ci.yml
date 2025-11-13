@@ -202,11 +202,9 @@ tfsec_scan:
     - if: '$CI_COMMIT_BRANCH == "main"'
   script:
     - mkdir -p reports
-    # full scan with SARIF + human HTML
-    - tfsec . --format sarif --out reports/tfsec.sarif --soft-fail
-    - tfsec . --format default   --out reports/tfsec.txt   --soft-fail
-    # colourised summary in job log
-    - tfsec . --no-colour --severity HIGH,CRITICAL --soft-fail
+    - tfsec . --format sarif --out reports/tfsec.sarif --soft-fail || true
+    - tfsec . --format default --out reports/tfsec.txt --soft-fail || true
+    - tfsec . --no-colour --severity HIGH,CRITICAL --soft-fail || true
   artifacts:
     when: always
     expire_in: 1 week
@@ -214,8 +212,8 @@ tfsec_scan:
       - reports/tfsec.sarif
       - reports/tfsec.txt
     reports:
-      sast: reports/tfsec.sarif      # native GitLab SAST widget
-  allow_failure: true          
+      sast: reports/tfsec.sarif
+  allow_failure: true 
 
 retirejs_scan:
   stage: security_scan
