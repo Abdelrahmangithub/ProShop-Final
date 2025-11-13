@@ -92,7 +92,12 @@ lint_frontend:
 
 tf_validate:
   stage: test
-  script: 
+  image:
+    name: hashicorp/terraform:1.9
+    entrypoint: [""]
+  script:
+    - terraform version
+    - terraform init -backend=false   # no remote state needed for validate
     - terraform validate
   allow_failure: true
 
