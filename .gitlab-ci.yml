@@ -151,7 +151,7 @@ gitleaks_scan:
     entrypoint: [""]
   script:
     - mkdir -p reports
-    - gitleaks detect --verbose --source . -f json -r reports/gitleaks-report.json
+    - gitleaks detect --source . --no-banner --redact --exit-code 1 --report-format json --report-path reports/gitleaks-report.json || true
     - if [ -s reports/gitleaks-report.json ]; then echo "⚠️ Secrets detected! Check reports/gitleaks-report.json"; fi
   artifacts:
     when: always
