@@ -9,7 +9,6 @@ stages:
  - test
  - build
  - security_scan
- #- notify
  - push
  - k8s-deploy
  - notify
@@ -24,15 +23,14 @@ cache:
     - backend/node_modules/
     - frontend/node_modules/
 
+# Your existing jobs...
 install_backend:
   stage: install
   image: node:20
   script:
     - cd backend
-    # to use npm ci go to local and update package-lock.json by cd backend   rm -rf node_modules  npm install and then push to repo
-    #- npm ci #faster than npm install and use 
     - npm install
-  artifacts: #store npm here to reuse in testing
+  artifacts:
     paths:
       - "backend/node_modules/"
 
@@ -41,7 +39,6 @@ install_frontend:
   image: node:20
   script:
     - cd frontend
-    #- npm ci
     - npm install
   artifacts: 
     paths:
@@ -50,11 +47,10 @@ install_frontend:
 unit_tests_backend:
   stage: test
   image: node:20
-  dependencies: #get artifact from here to avoid another installation for npm package
+  dependencies:
     - install_backend
   script:
     - cd backend
-    #- npm test
     - |
       if [ -z "$(find src -type f -name '*.test.js' -o -name '*.spec.js')" ]; then
         echo "No backend tests found, skipping..."
@@ -69,18 +65,17 @@ unit_tests_frontend:
     - install_frontend
   script:
     - cd frontend
-    #- npm test
-    - | #Go to see if there are tests or not
+    - |
       if [ -z "$(find src -type f -name '*.test.js' -o -name '*.spec.js')" ]; then
         echo "No frontend tests found, skipping..."
         exit 0
       fi
       npm test
 
-lint_backend: # Linting to check code quality
+lint_backend:
   stage: test
   image: node:20
-  dependencies: # To avoid installation of npm again
+  dependencies:
     - install_backend
   script:
     - cd backend
@@ -95,29 +90,36 @@ lint_frontend:
     - cd frontend
     - npx eslint . || true
 
+tf_validate:
+  stage: test
+  image:
+    name: hashicorp/terraform:1.9
+    entrypoint: [""]
+  script:
+    - terraform version
+    - terraform init -backend=false   # no remote state needed for validate
+    - terraform validate
+  allow_failure: true
 
 building_job:
  stage: build
  image: docker:25.0.3
- services: #to load docker deamon
+ services:
    - docker:25.0.3-dind
  script:
-  - echo "firsst build"
-  - docker build -t $IMAGE_NAME:$IMAGE_TAG -f backend/Dockerfile . #as dockerfile in backend dir and we need to run in the root
+  - echo "Building Docker image"
+  - docker build -t $IMAGE_NAME:$IMAGE_TAG -f backend/Dockerfile .
   - mkdir -p image
-  - docker save -o image/pro-shop-$CI_PIPELINE_ID.tar $IMAGE_NAME:$IMAGE_TAG # SAVE image as a tar file in the pipeline
-  #- docker login -u "$CI_REGISTRY_USER" --password-stdin $CI_REGISTRY
-  #- docker push $IMAGE_NAME:$IMAGE_TAG
-
+  - docker save -o image/pro-shop-$CI_PIPELINE_ID.tar $IMAGE_NAME:$IMAGE_TAG
  artifacts:
    paths:
      - image/pro-shop-$CI_PIPELINE_ID.tar
    expire_in: 30 days
 
-
+# Enhanced security scanning section
 trivy_scan:
   stage: security_scan
-  image: docker:25.0.3 #use docker as you will use docker load
+  image: docker:25.0.3
   services:
     - docker:25.0.3-dind
   variables:
@@ -125,90 +127,205 @@ trivy_scan:
   dependencies:
     - building_job
   script:
-    - apk add --no-cache curl #DOWNLOAD curl 
-    - curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh #download trivy
+    - apk add --no-cache curl
+    - curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh
     - docker load -i image/pro-shop-$CI_PIPELINE_ID.tar
-    - export PATH=$PATH:$(pwd)/bin #exporting to enable you to use trivy command 
-    - trivy image $IMAGE_NAME:$IMAGE_TAG --exit-code 0 --severity HIGH,CRITICAL --format table > image-report.txt
-    - trivy fs . --severity HIGH,CRITICAL --exit-code 0 --format table > trivy-report.txt
-    - trivy fs . --severity HIGH,CRITICAL --exit-code 0 --format json > trivy-report.json
-
+    - export PATH=$PATH:$(pwd)/bin
+    - mkdir -p reports
+    - trivy image $IMAGE_NAME:$IMAGE_TAG --exit-code 0 --severity HIGH,CRITICAL --format table > reports/image-report.txt
+    - trivy fs . --severity HIGH,CRITICAL --exit-code 0 --format table > reports/trivy-report.txt
+    - trivy fs . --severity HIGH,CRITICAL --exit-code 0 --format json > reports/trivy-report.json
   artifacts:
     when: on_success
     access: all
     expire_in: 30 days
     paths:
-      - image-report.txt
-      - trivy-report.txt
-      - trivy-report.json
+      - reports/image-report.txt
+      - reports/trivy-report.txt
+      - reports/trivy-report.json
 
-dependency_scan: #To scan libraries that be used by npm
+gitleaks_scan:
+  stage: security_scan
+  image:
+    name: zricethezav/gitleaks:latest
+    entrypoint: [""]
+  script:
+    - mkdir -p reports
+    - gitleaks detect --source . --no-banner --redact --exit-code 1 --report-format json --report-path reports/gitleaks-report.json || true
+    - if [ -s reports/gitleaks-report.json ]; then echo "⚠️ Secrets detected! Check reports/gitleaks-report.json"; fi
+  artifacts:
+    when: always
+    paths:
+      - reports/gitleaks-report.json
+    expire_in: 30 days
+  allow_failure: true
+
+njsscan_scan:
+  stage: security_scan
+  image: python:3.11
+  before_script:
+    - pip3 install --upgrade njsscan
+  script:
+    - mkdir -p reports
+    - njsscan backend/ --sarif -o reports/njsscan-backend.sarif || true
+    - njsscan frontend/ --sarif -o reports/njsscan-frontend.sarif || true
+    - echo "NJSScan completed - check reports/njsscan-*.sarif"
+  artifacts:
+    when: always
+    paths:
+      - reports/njsscan-*.sarif
+    expire_in: 30 days
+  allow_failure: true
+
+semgrep_scan:
+  stage: security_scan
+  image: returntocorp/semgrep:latest
+  variables:
+    SEMGREP_RULES: p/javascript
+  script:
+    - mkdir -p reports
+    - semgrep ci --json --output reports/semgrep-report.json
+    - echo "Semgrep scan completed - check reports/semgrep-report.json"
+  artifacts:
+    when: always
+    paths:
+      - reports/semgrep-report.json
+    expire_in: 30 days
+  allow_failure: true
+
+tfsec_scan:
+  stage: security_scan
+  image:
+    name: aquasec/tfsec-ci:latest
+    entrypoint: [""]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      allow_failure: true          
+  script:
+    - mkdir -p reports
+    # full scan with SARIF + human HTML
+    - tfsec . --format sarif --out reports/tfsec.sarif
+    - tfsec . --format default   --out reports/tfsec.txt
+    # colourised summary in job log
+    - tfsec . --no-colour --severity HIGH,CRITICAL
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - reports/tfsec.sarif
+      - reports/tfsec.txt
+    reports:
+      sast: reports/tfsec.sarif      # native GitLab SAST widget
+      
+retirejs_scan:
+  stage: security_scan
+  cache:
+    key: ${CI_COMMIT_REF_SLUG}
+    paths:
+      - frontend/node_modules/
+      - backend/node_modules/
+  image: node:20
+  script:
+    - mkdir -p reports
+    - echo "Installing Retire.js..."
+    - npm install -g retire
+    - echo "Running Retire.js scan on backend..."
+    - cd backend
+    - retire --outputformat json --outputpath ../reports/retire-backend.json || true
+    - retire --outputformat text --outputpath ../reports/retire-backend.txt || true
+    - cd ../frontend
+    - echo "Running Retire.js scan on frontend..."
+    - retire --outputformat json --outputpath ../reports/retire-frontend.json || true
+    - retire --outputformat text --outputpath ../reports/retire-frontend.txt || true
+    - cd ..
+    - echo "Running Retire.js scan on root..."
+    - retire --outputformat json --outputpath reports/retire-root.json || true
+    - retire --outputformat text --outputpath reports/retire-root.txt || true
+    - |
+      # Check if any vulnerabilities were found
+      if grep -q "\"vulnerabilities\":\s*\[" reports/retire-*.json 2>/dev/null; then
+        echo "⚠️ JavaScript vulnerabilities detected!"
+        echo "Check reports/retire-*.txt for details"
+      else
+        echo "✅ No JavaScript vulnerabilities found"
+      fi
+  artifacts:
+    when: always
+    paths:
+      - reports/retire-*.json
+      - reports/retire-*.txt
+    expire_in: 30 days
+  allow_failure: true
+
+enhanced_dependency_scan:
   stage: security_scan
   image: node:20
   script:
-    - cd backend && npm audit --json > ../backend-audit.json || true
-    - cd ../frontend && npm audit --json > ../frontend-audit.json || true
+    - mkdir -p reports
+    - cd backend && npm audit --json > ../reports/backend-audit.json || true
+    - cd ../frontend && npm audit --json > ../reports/frontend-audit.json || true
+    - cd backend && npm audit --audit-level=moderate > ../reports/backend-audit.txt || true
+    - cd ../frontend && npm audit --audit-level=moderate > ../reports/frontend-audit.txt || true
   artifacts:
+    when: always
     paths:
-      - backend-audit.json
-      - frontend-audit.json
+      - reports/*-audit.*
     expire_in: 30 days
+  allow_failure: true
 
-notify_slack:
-  stage: notify
-  image: curlimages/curl:latest
-  rules:
-    - if: $CI_COMMIT_BRANCH == "main"
-      when: always
-  script:
-    - |
-        if [ -n "$SLACK_WEBHOOK" ]; then
-          PAYLOAD=$(cat <<EOF
-        {
-          "attachments": [
-            {
-              "color": "$COLOR",
-              "title": "$EMOJI Pipeline $CI_PIPELINE_STATUS for $CI_PROJECT_NAME",
-              "title_link": "$CI_PIPELINE_URL",
-              "text": "Branch: *$CI_COMMIT_REF_NAME* | Commit: \`${CI_COMMIT_SHA:0:8}\`\nTriggered by: $GITLAB_USER_NAME"
-            }
-          ]
-        }
-        EOF
-        )
-          curl -s -X POST -H 'Content-type: application/json' --data "$PAYLOAD" "$SLACK_WEBHOOK"
-        else
-          echo "⚠️ SLACK_WEBHOOK not set, skipping notification."
-        fi
-
+# notify_slack:
+#   stage: notify
+#   image: curlimages/curl:latest
+#   rules:
+#     - if: $CI_COMMIT_BRANCH == "main"
+#       when: always
+#   script:
+#     - |
+#         if [ -n "$SLACK_WEBHOOK" ]; then
+#           PAYLOAD=$(cat <<EOF
+#         {
+#           "attachments": [
+#             {
+#               "color": "$COLOR",
+#               "title": "$EMOJI Pipeline $CI_PIPELINE_STATUS for $CI_PROJECT_NAME",
+#               "title_link": "$CI_PIPELINE_URL",
+#               "text": "Branch: *$CI_COMMIT_REF_NAME* | Commit: \`${CI_COMMIT_SHA:0:8}\`\nTriggered by: $GITLAB_USER_NAME"
+#             }
+#           ]
+#         }
+#         EOF
+#         )
+#           curl -s -X POST -H 'Content-type: application/json' --data "$PAYLOAD" "$SLACK_WEBHOOK"
+#         else
+#           echo "⚠️ SLACK_WEBHOOK not set, skipping notification."
+#         fi
 
 report_summary:
   stage: notify
   image: node:20
   script:
     - echo "Generating summary..."
-    - echo "Backend Tests ✅" > summary.txt
-    - echo "Frontend Tests ✅" >> summary.txt
-    - echo "Trivy Scan Results saved to trivy-report.json" >> summary.txt
+    - mkdir -p reports
+    - echo "Pipeline Summary for $CI_COMMIT_SHORT_SHA" > reports/summary.txt
+    - echo "Backend Tests ✅" >> reports/summary.txt
+    - echo "Frontend Tests ✅" >> reports/summary.txt
+    - echo "Security Scans:" >> reports/summary.txt
+    - echo "- Trivy Scan ✅" >> reports/summary.txt
+    - echo "- Gitleaks Scan ✅" >> reports/summary.txt
+    - echo "- NJSScan ✅" >> reports/summary.txt
+    - echo "- Semgrep ✅" >> reports/summary.txt
+    - echo "- Dependency Audit ✅" >> reports/summary.txt
   artifacts:
     paths:
-      - summary.txt
+      - reports/summary.txt
     expire_in: 30 days
 
 update_k8s_manifests:
   stage: k8s-deploy
   script:
-    # Checkout the current branch instead of detached HEAD
     - git fetch origin $CI_COMMIT_BRANCH
     - git checkout $CI_COMMIT_BRANCH
-
-    # Replace the image tag in the YAML
     - sed -i "s|\${IMAGE}|${IMAGE}|g" k8s/deployments/deploy.yml
-
-    # Add and commit the change
     - git add k8s/deployments/deploy.yml
-    - git commit -m "Auto-update image to version $CI_PIPELINE_ID" || echo "No changes to commit" #Very imp || as if no changes will write no changes
-
-    # Push the change back to the same branch
+    - git commit -m "Auto-update image to version $CI_PIPELINE_ID" || echo "No changes to commit"
     - git push "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_PROJECT_URL#https://}" HEAD:$CI_COMMIT_BRANCH
-

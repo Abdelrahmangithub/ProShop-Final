@@ -13,8 +13,7 @@ spec:
     spec:
       containers:
         - name: myapp
-          #image: pro-shop-web
-          image: ${IMAGE}
+          image: proshop:latest
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5000
