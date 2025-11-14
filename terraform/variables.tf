@@ -38,3 +38,9 @@ variable "eks_version" {
   type        = string
    default    = "1.34"
 }
+variable "users_domain" {
+  default = "shebl22.me"
+}
+variable "panel_domain" {
+  default = " shebl22vip.tech"
+}
