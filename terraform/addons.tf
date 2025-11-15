@@ -1,69 +1,44 @@
-# Data source to fetch the IAM policy for the AWS Load Balancer Controller from its official GitHub repository
-data "http" "lb_controller_iam_policy" {
-  url = "https://raw.githubusercontent.com/kubernetes-sigs/aws-load-balancer-controller/v2.5.4/docs/install/iam_policy.json"
+resource "helm_release" "argocd" {
+  depends_on = [aws_eks_node_group.eks_node_group]
+
+  name                       = "argocd"
+  chart                      = "argo-cd"
+  disable_openapi_validation = true
+
+  repository = "https://argoproj.github.io/argo-helm"
+  namespace  = "argocd"
+
+  create_namespace = true
+
+  values = [
+    templatefile("${path.module}/values/argo-values.tpl", {
+      panel_domain = var.panel_domain
+    })
+  ]
 }
 
-# IAM Policy for the AWS Load Balancer Controller
-resource "aws_iam_policy" "lb_controller_policy" {
-  name        = "${var.cluster_name}-lb-controller-policy"
-  description = "IAM policy for AWS Load Balancer Controller"
-  # Uses the content fetched by the http data source
-  policy = data.http.lb_controller_iam_policy.response_body
-}
+resource "helm_release" "argocd-apps" {
+  depends_on = [helm_release.argocd]
 
-# IAM Role for the Load Balancer Controller's Service Account (IRSA)
-resource "aws_iam_role" "lb_controller_role" {
-  name = "${var.cluster_name}-lb-controller-role"
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Action    = "sts:AssumeRoleWithWebIdentity"
-        Effect    = "Allow"
-        Principal = { Federated = module.eks.oidc_provider_arn }
-        Condition = {
-          StringEquals = {
-            # --- CORRECTED LINE: Added the missing closing brace `}` ---
-            "${replace(module.eks.oidc_provider, "https://", "")}:sub" = "system:serviceaccount:kube-system:aws-load-balancer-controller"
-          }
-        }
-      }
-    ]
-  })
-}
+  name                       = "argocd-apps"
+  chart                      = "argocd-apps"
+  disable_openapi_validation = true
 
-# Attach the policy to the role
-resource "aws_iam_role_policy_attachment" "lb_controller_attach" {
-  role       = aws_iam_role.lb_controller_role.name
-  policy_arn = aws_iam_policy.lb_controller_policy.arn
-}
+  repository = "https://argoproj.github.io/argo-helm"
+  namespace  = "argocd"
 
-# Deploy the AWS Load Balancer Controller using Helm
-resource "helm_release" "aws_load_balancer_controller" {
-  name       = "aws-load-balancer-controller"
-  repository = "https://aws.github.io/eks-charts"
-  chart      = "aws-load-balancer-controller"
-  namespace  = "kube-system"
-  version    = "1.5.5" # Use a specific, recent version of the Helm chart
+  create_namespace = true
 
-  set {
-    name  = "clusterName"
-    value = var.cluster_name
-  }
 
-  set {
-    name  = "serviceAccount.create"
-    value = "true"
-  }
+  values = [
+    templatefile("${path.module}/values/argocd-apps-values.tpl", {
+      cluster_name = var.cluster_name
+      vpc_id       = aws_vpc.main.id
+      aws_region   = var.region
+      users_domain = var.users_domain
+      panel_domain = var.panel_domain
+      sslCertificateArn = aws_acm_certificate.users.arn
 
-  set {
-    name  = "serviceAccount.name"
-    value = "aws-load-balancer-controller"
-  }
-
-  # This is the key part of IRSA: annotating the service account with the IAM role ARN
-  set {
-    name  = "serviceAccount.annotations.eks\\.amazonaws\\.com/role-arn"
-    value = aws_iam_role.lb_controller_role.arn
-  }
+    })
+  ]
 }

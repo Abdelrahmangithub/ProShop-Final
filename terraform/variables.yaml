@@ -1,0 +1,9 @@
+
+MONGO_INITDB_ROOT_USERNAME: "admin"
+MONGO_INITDB_ROOT_PASSWORD: "root"
+MONGO_INITDB_DATABASE: "proshop"
+
+JWT_SECRET: "SupErSecr@t"
+# MONGO_URI: "mongodb://admin:root@db-svc:27017/proshop?authSource=admin"
+PAYPAL_CLIENT_ID: "sb"
+PAYPAL_APP_SECRET: "sb_secret"
