@@ -31,3 +31,4 @@ uploads/*jpg
 http
 
 terraform/.terraform
+*.tgz
