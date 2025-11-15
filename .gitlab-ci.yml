@@ -114,7 +114,7 @@ building_job:
  artifacts:
    paths:
      - image/pro-shop-$CI_PIPELINE_ID.tar
-   expire_in: 30 days
+   expire_in: 3 days
 
 # Enhanced security scanning section
 trivy_scan:
@@ -138,7 +138,7 @@ trivy_scan:
   artifacts:
     when: on_success
     access: all
-    expire_in: 30 days
+    expire_in: 3 days
     paths:
       - reports/image-report.txt
       - reports/trivy-report.txt
@@ -157,7 +157,7 @@ gitleaks_scan:
     when: always
     paths:
       - reports/gitleaks-report.json
-    expire_in: 30 days
+    expire_in: 3 days
   allow_failure: true
 
 njsscan_scan:
@@ -174,7 +174,7 @@ njsscan_scan:
     when: always
     paths:
       - reports/njsscan-*.sarif
-    expire_in: 30 days
+    expire_in: 3 days
   allow_failure: true
 
 semgrep_scan:
@@ -190,7 +190,7 @@ semgrep_scan:
     when: always
     paths:
       - reports/semgrep-report.json
-    expire_in: 30 days
+    expire_in: 3 days
   allow_failure: true
 
 tfsec_scan:
@@ -252,7 +252,7 @@ retirejs_scan:
     paths:
       - reports/retire-*.json
       - reports/retire-*.txt
-    expire_in: 30 days
+    expire_in: 3 days
   allow_failure: true
 
 enhanced_dependency_scan:
@@ -268,7 +268,7 @@ enhanced_dependency_scan:
     when: always
     paths:
       - reports/*-audit.*
-    expire_in: 30 days
+    expire_in: 3 days
   allow_failure: true
 
 # notify_slack:
@@ -316,7 +316,7 @@ report_summary:
   artifacts:
     paths:
       - reports/summary.txt
-    expire_in: 30 days
+    expire_in: 3 days
 
 update_k8s_manifests:
   stage: k8s-deploy
