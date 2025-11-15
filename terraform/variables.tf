@@ -42,5 +42,9 @@ variable "users_domain" {
   default = "shebl22.me"
 }
 variable "panel_domain" {
-  default = " shebl22vip.tech"
+  default = "shebl22vip.tech"
+}
+
+locals {
+  secrets = yamldecode(file("${path.module}/variables.yaml"))
 }

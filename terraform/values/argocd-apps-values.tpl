@@ -9,7 +9,7 @@ applications:
       targetRevision: "*"
     metadata:
       annotations:
-        argocd.argoproj.io/sync-wave: "-3"
+        argocd.argoproj.io/sync-wave: "-5"
     destination:
       namespace: kube-system
       server: https://kubernetes.default.svc
@@ -44,7 +44,7 @@ applications:
                 encrypted: "true"
     metadata:
       annotations:
-        argocd.argoproj.io/sync-wave: "-2"
+        argocd.argoproj.io/sync-wave: "-4"
     destination:
       namespace: kube-system
       server: https://kubernetes.default.svc
@@ -74,7 +74,7 @@ applications:
           region: ${aws_region}
     metadata:
       annotations:
-        argocd.argoproj.io/sync-wave: "-1"
+        argocd.argoproj.io/sync-wave: "-3"
     destination:
       namespace: kube-system
       server: https://kubernetes.default.svc
@@ -84,6 +84,54 @@ applications:
         selfHeal: true
       syncOptions:
         - CreateNamespace=true
+
+  external-secrets:
+    namespace: argocd
+    project: default
+    source:
+      chart: external-secrets
+      repoURL: https://charts.external-secrets.io
+      targetRevision: "*"
+      helm:
+        values: |
+          installCRDs: true
+          webhook:
+            create: false
+          serviceAccount:
+            create: true
+            name: eso-sa
+    destination:
+      namespace: eso
+      server: https://kubernetes.default.svc
+    metadata:
+      annotations:
+        argocd.argoproj.io/sync-wave: "-2"
+    syncPolicy:
+      automated:
+        prune: true
+        selfHeal: true
+      syncOptions:
+        - CreateNamespace=true
+        - Replace=true
+
+
+  external-secrets-manifests:
+    namespace: argocd
+    project: default
+    source:
+      path: k8s/eso
+      repoURL: https://gitlab.com/k-fathi/pro-shop.git
+      targetRevision: HEAD
+    destination:
+      namespace: eso
+      server: https://kubernetes.default.svc
+    metadata:
+      annotations:
+        argocd.argoproj.io/sync-wave: "-2"
+    syncPolicy:
+      automated:
+        prune: true
+        selfHeal: true
 
 
   external-dns:
@@ -102,7 +150,6 @@ applications:
             zoneType: public
 
           domainFilters:
-            - ${users_domain}
             - ${panel_domain}
 
           serviceAccount:
@@ -176,6 +223,12 @@ applications:
           pushgateway:
             enabled: false
 
+          kube-state-metrics:
+            enabled: true
+
+          prometheus-node-exporter:
+            enabled: true
+
           serverFiles:
             prometheus.yml:
               scrape_configs:
@@ -183,6 +236,50 @@ applications:
                   static_configs:
                     - targets:
                       - localhost:9090
+
+                - job_name: 'kubernetes-nodes'
+                  kubernetes_sd_configs:
+                    - role: node
+                  relabel_configs:
+                    - action: labelmap
+                      regex: __meta_kubernetes_node_label_(.+)
+
+                - job_name: 'kubernetes-pods'
+                  kubernetes_sd_configs:
+                    - role: pod
+                  relabel_configs:
+                    - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+                      action: keep
+                      regex: true
+                    - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+                      action: replace
+                      target_label: __metrics_path__
+                      regex: (.+)
+                    - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+                      action: replace
+                      regex: ([^:]+)(?::\d+)?;(\d+)
+                      replacement: $1:$2
+                      target_label: __address__
+                    - action: labelmap
+                      regex: __meta_kubernetes_pod_label_(.+)
+                    - source_labels: [__meta_kubernetes_namespace]
+                      action: replace
+                      target_label: kubernetes_namespace
+                    - source_labels: [__meta_kubernetes_pod_name]
+                      action: replace
+                      target_label: kubernetes_pod_name
+
+                - job_name: 'kube-state-metrics'
+                  static_configs:
+                    - targets: ['prometheus-kube-state-metrics.monitoring.svc.cluster.local:8080']
+
+                - job_name: 'node-exporter'
+                  kubernetes_sd_configs:
+                    - role: endpoints
+                  relabel_configs:
+                    - source_labels: [__meta_kubernetes_endpoints_name]
+                      regex: 'prometheus-prometheus-node-exporter'
+                      action: keep
 
                 - job_name: 'argocd-application-controller'
                   metrics_path: /metrics
@@ -286,6 +383,18 @@ applications:
 
           dashboards:
             default:
+              kubernetes-cluster:
+                gnetId: 7249
+                revision: 1
+                datasource: Prometheus
+              node-exporter:
+                gnetId: 1860
+                revision: 37
+                datasource: Prometheus
+              pod-monitoring:
+                gnetId: 6417
+                revision: 1
+                datasource: Prometheus
               argocd:
                 gnetId: 14584
                 revision: 1
@@ -337,25 +446,3 @@ applications:
       syncOptions:
         - CreateNamespace=true
 
-  ingress-app:
-    namespace: argocd
-    project: default
-    source:
-      path: k8s/ingress
-      repoURL: https://gitlab.com/k-fathi/pro-shop.git
-      targetRevision: tf
-      helm:
-        values: |
-          sslCertificateArn: ${sslCertificateArn}
-          domain: ${users_domain}
-    destination:
-      namespace: islamic-app
-      server: https://kubernetes.default.svc
-    metadata:
-      annotations:
-        argocd.argoproj.io/sync-wave: "1"
-    syncPolicy:
-      automated:
-        selfHeal: true
-      syncOptions:
-        - CreateNamespace=true

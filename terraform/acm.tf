@@ -29,13 +29,7 @@ resource "aws_route53_record" "users_validation" {
   zone_id = aws_route53_zone.users_domain.zone_id
 }
 
-resource "aws_acm_certificate_validation" "users" {
-  certificate_arn         = aws_acm_certificate.users.arn
-  validation_record_fqdns = [for record in aws_route53_record.users_validation : record.fqdn]
-}
-
-
 output "users_certificate_arn" {
   description = "ARN of the users domain SSL certificate"
-  value       = aws_acm_certificate_validation.users.certificate_arn
+  value       = aws_acm_certificate.users.arn
 }

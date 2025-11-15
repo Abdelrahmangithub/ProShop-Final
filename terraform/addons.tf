@@ -37,7 +37,7 @@ resource "helm_release" "argocd-apps" {
       aws_region   = var.region
       users_domain = var.users_domain
       panel_domain = var.panel_domain
-      sslCertificateArn = aws_acm_certificate_validation.users.certificate_arn
+      sslCertificateArn = aws_acm_certificate.users.arn
 
     })
   ]
