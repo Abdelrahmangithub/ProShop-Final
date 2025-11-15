@@ -7,3 +7,4 @@ resources:
   - services/front-svc.yml
   - statefulsets/stateful-set.yml
   - deployments/deploy.yml
+  # - hpa.yml

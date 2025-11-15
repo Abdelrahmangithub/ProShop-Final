@@ -13,17 +13,18 @@ spec:
     spec:
       containers:
         - name: myapp
-          image: proshop:latest
+          image: abdullahhamada7/proshop:latest
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5000
           resources:
             requests:
-              memory: "128Mi"
-              cpu: "250m"
+              cpu: "350m"      
+              memory: "200Mi"  
             limits:
-              memory: "256Mi"
-              cpu: "500m"
+              cpu: "700m"      
+              memory: "400Mi"  
+
         
           envFrom:
             - configMapRef:
