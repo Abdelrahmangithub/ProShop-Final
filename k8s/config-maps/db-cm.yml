@@ -9,8 +9,7 @@ data:
 
     db = db.getSiblingDB('proshop');
 
-    const bcryptHash = '$2a$10$E7VjWIKdiQgkXxmOquowS.GQ4rfNl/RWfw1G4xQ8sSW.sfIRJg8La';
-
+    const bcryptHash = process.env.ADMIN_PASSWORD_HASH;
     const users = [
       {
         _id: ObjectId(),
