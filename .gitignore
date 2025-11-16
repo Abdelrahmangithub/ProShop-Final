@@ -32,3 +32,4 @@ http
 
 terraform/.terraform
 *.tgz
+/host-nexus-data
