@@ -14,8 +14,11 @@ stages:
  - notify
 
 variables:
-  IMAGE_NAME: "$CI_REGISTRY_IMAGE/proshop"
+  IMAGE_NAME: "proshop"
   IMAGE_TAG: "$CI_COMMIT_SHORT_SHA"
+  NEXUS_REGISTRY: "192.168.1.17:8082"
+  NEXUS_USER: "admin"
+  NEXUS_PASS: "$NEXUS_ADMIN_PASSWORD"
 
 cache:
   key: ${CI_COMMIT_REF_SLUG}
@@ -97,24 +100,32 @@ tf_validate:
     entrypoint: [""]
   script:
     - terraform version
-    - terraform init -backend=false   # no remote state needed for validate
+    - terraform init -backend=false
     - terraform validate
   allow_failure: true
 
 building_job:
- stage: build
- image: docker:25.0.3
- services:
-   - docker:25.0.3-dind
- script:
-  - echo "Building Docker image"
-  - docker build -t $IMAGE_NAME:$IMAGE_TAG -f backend/Dockerfile .
-  - mkdir -p image
-  - docker save -o image/pro-shop-$CI_PIPELINE_ID.tar $IMAGE_NAME:$IMAGE_TAG
- artifacts:
-   paths:
-     - image/pro-shop-$CI_PIPELINE_ID.tar
-   expire_in: 3 days
+  stage: build
+  image: docker:25.0.3
+  services:
+    - docker:25.0.3-dind
+  variables:
+    DOCKER_DRIVER: overlay2
+  script:
+    - echo "Building Docker image"
+    - docker build -t $IMAGE_NAME:$IMAGE_TAG -f backend/Dockerfile .
+
+    - echo "$NEXUS_PASS" | docker login -u "$NEXUS_USER" --password-stdin $NEXUS_REGISTRY
+
+    - docker tag $IMAGE_NAME:$IMAGE_TAG $NEXUS_REGISTRY/$IMAGE_NAME:$IMAGE_TAG
+    - docker push $NEXUS_REGISTRY/$IMAGE_NAME:$IMAGE_TAG
+
+    - mkdir -p image
+    - docker save -o image/proshop-$CI_PIPELINE_ID.tar $NEXUS_REGISTRY/$IMAGE_NAME:$IMAGE_TAG
+  artifacts:
+    paths:
+      - image/proshop-$CI_PIPELINE_ID.tar
+    expire_in: 3 days
 
 # Enhanced security scanning section
 trivy_scan:
