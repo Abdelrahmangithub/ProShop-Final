@@ -13,6 +13,9 @@ controller:
     limits:
       cpu: 1
       memory: 2Gi
+  extraArgs:
+    - --metrics-application-labels
+    - name,project,namespace,dest_server,dest_namespace,health_status,operation,sync_status
   metrics:
     enabled: true
     service:

@@ -121,7 +121,7 @@ applications:
     source:
       path: k8s/eso
       repoURL: https://gitlab.com/k-fathi/pro-shop.git
-      targetRevision: HEAD
+      targetRevision: feature/tf
     destination:
       namespace: eso
       server: https://kubernetes.default.svc
@@ -151,6 +151,7 @@ applications:
 
           domainFilters:
             - ${panel_domain}
+            - ${users_domain}
 
           serviceAccount:
             create: true
@@ -430,7 +431,7 @@ applications:
     namespace: argocd
     project: default
     source:
-      repoURL: https://gitlab.com/k-fathi/pro-shop.git
+      repoURL: https://gitlab.com/abdullah-hamada7/depi-project.git
       targetRevision: HEAD
       path: k8s
     metadata:
@@ -446,3 +447,25 @@ applications:
       syncOptions:
         - CreateNamespace=true
 
+  ingress-app:
+    namespace: argocd
+    project: default
+    source:
+      path: k8s/ingress
+      repoURL: https://gitlab.com/abdullah-hamada7/depi-project.git
+      targetRevision: HEAD
+      helm:
+        values: |
+          sslCertificateArn: ${sslCertificateArn}
+          domain: ${users_domain}
+    destination:
+      namespace: pro-shop
+      server: https://kubernetes.default.svc
+    metadata:
+      annotations:
+        argocd.argoproj.io/sync-wave: "1"
+    syncPolicy:
+      automated:
+        selfHeal: true
+      syncOptions:
+        - CreateNamespace=true
