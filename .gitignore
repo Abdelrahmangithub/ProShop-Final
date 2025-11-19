@@ -30,6 +30,45 @@ uploads/*jpg
 # API tests
 http
 
+# Terraform
 terraform/.terraform
-*.tgz
+terraform/.terraform.lock.hcl
+terraform/terraform.tfstate
+terraform/terraform.tfstate.backup
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/tfplan
+terraform/tfplan.*
+terraform/.terraform/
+
+
+
+# Data and volumes
 host-nexus-data/
+.gitlab-ci-local/
+
+
+# Lock files (keep only pnpm-lock.yaml for consistency)
+package-lock.json
+yarn.lock
+
+# IDE and editors
+.vscode/
+
+# Temporary files
+*.tmp
+*.temp
+*.cache
+.eslintcache
+
+leaks.txt
+n8n.txt
+pass.txt
+commands.txt
+defectDojo.md
+securiy.md
+.env.docker
+.githooks/
+terraform/.helm/cache/argocd-apps-2.0.2.tgz
+helm/proshop-1.0.0.tgz
+terraform/.helm/cache/argo-cd-9.1.3.tgz
