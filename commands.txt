@@ -1,2 +1,0 @@
-docker run --rm -v "$(pwd):/tf" bridgecrew/checkov -d /tf --framework terraform --output cli --output-file-path /tf/reports/checkov.txt
-docker run --rm -v "$(pwd):/tf" bridgecrew/checkov -d /tf --framework terraform --output json --output-file-path /tf/reports/checkov.json
