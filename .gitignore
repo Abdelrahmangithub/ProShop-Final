@@ -72,3 +72,8 @@ securiy.md
 terraform/.helm/cache/argocd-apps-2.0.2.tgz
 helm/proshop-1.0.0.tgz
 terraform/.helm/cache/argo-cd-9.1.3.tgz
+terraform.tfstate
+retire-report.json
+semgrep-report.json
+terraform/plan
+terraform/tfsec.json
