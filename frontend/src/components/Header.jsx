@@ -75,7 +75,7 @@ const Header = () => {
   };
 
   return (
-    <header className='bg-white dark:bg-gray-800 shadow-md sticky top-0 z-50'>
+    <header className='glass-strong shadow-soft sticky top-0 z-50 border-b border-gray-200 dark:border-gray-700'>
       <div className='container mx-auto px-4'>
         <div className='flex items-center justify-between h-16'>
           {/* Logo */}
@@ -114,7 +114,7 @@ const Header = () => {
                 </button>
                 
                 {userDropdownOpen && (
-                  <div className='absolute right-0 mt-2 w-64 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 overflow-hidden'>
+                  <div className='absolute right-0 mt-2 w-64 glass-strong rounded-lg shadow-xl overflow-hidden animate-scale-in'>
                     {/* User Info Section */}
                     <div className='px-4 py-3 bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-900/20 dark:to-purple-900/20 border-b border-gray-200 dark:border-gray-700'>
                       <div className='flex items-center gap-3'>
@@ -193,7 +193,7 @@ const Header = () => {
                 </button>
                 
                 {adminDropdownOpen && (
-                  <div className='absolute right-0 mt-2 w-48 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 py-2 overflow-hidden'>
+                  <div className='absolute right-0 mt-2 w-48 glass-strong rounded-lg shadow-xl py-2 overflow-hidden animate-scale-in'>
                     <Link
                       to='/admin/productlist'
                       onClick={() => setAdminDropdownOpen(false)}
@@ -249,7 +249,7 @@ const Header = () => {
 
         {/* Mobile Menu */}
         {menuOpen && (
-          <div className='lg:hidden pb-4 border-t border-gray-200 dark:border-gray-700 mt-2 pt-4'>
+          <div className='lg:hidden pb-4 border-t border-gray-200 dark:border-gray-700 mt-2 pt-4 animate-slide-in-left'>
             <div className='flex flex-col gap-4'>
               <SearchBox />
               
